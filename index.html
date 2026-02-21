@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AMAREL — Origins Map & The Four Books</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,300;1,400;1,600&family=Cinzel:wght@400;600;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+:root {
+  --terracotta:#8B4A2B;--cream:#F5EFE6;--cream-dark:#E8DDD0;
+  --brown:#2C1A0E;--tan:#D4B896;--gold:#C4952A;--parchment:#F0E8D8;
+  --brown-mid:#4A2E1A;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--brown);color:var(--cream);font-family:'Cormorant Garamond',serif;overflow-x:hidden;}
+
+/* ─── HEADER ─────────────────────────────────────── */
+.header{text-align:center;padding:32px 20px 16px;border-bottom:1px solid rgba(196,149,42,.25);position:relative;}
+.header::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent);}
+.eyebrow{font-family:'Cinzel',serif;font-size:10px;letter-spacing:5px;color:var(--gold);opacity:.8;margin-bottom:6px;}
+.htitle{font-family:'Cinzel',serif;font-size:clamp(24px,5vw,52px);font-weight:700;letter-spacing:10px;margin-bottom:4px;}
+.htagline{font-family:'IM Fell English',serif;font-style:italic;font-size:14px;color:var(--tan);}
+
+/* ─── TABS ────────────────────────────────────────── */
+.tabs{display:flex;justify-content:center;border-bottom:1px solid rgba(196,149,42,.2);padding:22px 20px 0;gap:4px;flex-wrap:wrap;}
+.tab-btn{background:none;border:none;border-bottom:2px solid transparent;padding:11px 28px;color:var(--tan);font-family:'Cinzel',serif;font-size:10px;letter-spacing:3px;cursor:pointer;transition:all .3s;margin-bottom:-1px;}
+.tab-btn.active{color:var(--gold);border-bottom-color:var(--gold);}
+.tab-btn:hover{color:var(--cream);}
+.tab-content{display:none;}
+.tab-content.active{display:block;}
+
+/* ─── MAP TAB ─────────────────────────────────────── */
+.map-wrap{max-width:1320px;margin:0 auto;padding:24px 20px;}
+.map-layout{display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start;}
+
+.map-box{background:#07050303;border:1px solid rgba(196,149,42,.2);border-radius:3px;padding:14px;}
+.map-lbl{font-family:'Cinzel',serif;font-size:9px;letter-spacing:3px;color:var(--gold);opacity:.5;margin-bottom:10px;}
+
+#mapContainer{width:100%;position:relative;background:#080604;border-radius:2px;overflow:hidden;}
+#mapContainer svg{width:100%;height:auto;display:block;}
+
+/* State paths (from real GeoJSON) */
+.state-path{fill:rgba(110,58,26,0.35);stroke:rgba(196,149,42,0.42);stroke-width:0.6;stroke-linejoin:round;transition:fill .2s;cursor:default;}
+.state-path.key-state{fill:rgba(139,74,43,0.55);stroke:rgba(196,149,42,0.72);stroke-width:1.0;}
+.state-path:hover{fill:rgba(139,74,43,0.45);}
+.country-outline{fill:none;stroke:rgba(196,149,42,0.75);stroke-width:1.4;stroke-linejoin:round;}
+
+/* Ingredient markers */
+.ing-marker{cursor:pointer;}
+.ing-marker .m-pulse{fill:none;stroke-width:1.5;opacity:0;pointer-events:none;}
+.ing-marker .m-ring{fill:none;stroke-width:1;opacity:.55;transition:all .25s;}
+.ing-marker .m-dot{transition:all .25s;}
+.ing-marker .m-label{opacity:0;transition:opacity .2s;pointer-events:none;
+  font-family:Cinzel,serif;font-size:8px;text-anchor:middle;letter-spacing:.8px;font-weight:600;}
+.ing-marker:hover .m-ring{opacity:1;r:9;}
+.ing-marker:hover .m-label{opacity:1;}
+.ing-marker.active .m-pulse{animation:pulse 1.6s infinite ease-out;}
+.ing-marker.active .m-label{opacity:1;}
+.ing-marker.active .m-ring{opacity:1;}
+@keyframes pulse{0%{r:6;opacity:.8}100%{r:20;opacity:0}}
+
+/* Map loading state */
+#mapLoader{display:flex;align-items:center;justify-content:center;min-height:380px;flex-direction:column;gap:12px;}
+#mapLoader p{font-family:'Cinzel',serif;font-size:9px;letter-spacing:3px;color:var(--gold);opacity:.5;}
+.loader-ring{width:36px;height:36px;border:2px solid rgba(196,149,42,.15);border-top-color:rgba(196,149,42,.6);border-radius:50%;animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+#mapError{display:none;padding:24px;text-align:center;}
+#mapError p{font-family:'IM Fell English',serif;font-style:italic;font-size:13px;color:var(--tan);opacity:.6;}
+
+/* Map decoration */
+.map-compass{font-family:'Cinzel',serif;}
+.map-ocean-label{font-family:'Cinzel',serif;fill:rgba(196,149,42,.12);letter-spacing:1px;}
+
+/* Legend */
+.map-legend{margin-top:10px;display:flex;flex-wrap:wrap;gap:5px;}
+.leg{display:flex;align-items:center;gap:5px;cursor:pointer;padding:3px 7px;border:1px solid transparent;border-radius:2px;transition:all .2s;}
+.leg:hover,.leg.active{border-color:rgba(196,149,42,.3);background:rgba(196,149,42,.05);}
+.lgd{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.lgt{font-family:'Cormorant Garamond',serif;font-size:11px;color:var(--tan);}
+
+/* ─── INFO PANEL ──────────────────────────────────── */
+.info-panel{background:rgba(10,6,3,.96);border:1px solid rgba(196,149,42,.22);border-radius:3px;overflow:hidden;position:sticky;top:20px;min-height:320px;}
+.id{padding:38px 22px;text-align:center;}
+.id-ico{font-size:30px;display:block;margin-bottom:12px;opacity:.4;}
+.id p{font-family:'IM Fell English',serif;font-style:italic;font-size:13px;color:var(--tan);line-height:1.8;opacity:.65;}
+.id-sub{font-family:'Cinzel',serif;font-size:8px;letter-spacing:3px;color:var(--gold);opacity:.3;margin-top:14px;display:block;}
+.ir{display:none;}
+.ir.show{display:block;}
+.id.hide{display:none;}
+.it{padding:16px 20px;border-bottom:1px solid rgba(196,149,42,.1);}
+.ib-tag{display:inline-block;font-family:'Cinzel',serif;font-size:8px;letter-spacing:3px;padding:3px 8px;border-radius:1px;margin-bottom:8px;}
+.in{font-family:'Cinzel',serif;font-size:20px;font-weight:700;letter-spacing:3px;color:var(--cream);margin-bottom:2px;}
+.irg{font-family:'IM Fell English',serif;font-style:italic;font-size:13px;color:var(--tan);}
+.ist{font-family:'Cormorant Garamond',serif;font-size:10px;letter-spacing:2px;color:var(--gold);margin-top:2px;}
+.ib{padding:16px 20px;}
+.is{font-size:14px;line-height:1.88;color:var(--cream-dark);margin-bottom:14px;}
+.if{background:rgba(196,149,42,.07);border-left:2px solid var(--gold);padding:10px 14px;}
+.if-lbl{font-family:'Cinzel',serif;font-size:8px;letter-spacing:3px;color:var(--gold);margin-bottom:4px;}
+.if p{font-family:'IM Fell English',serif;font-style:italic;font-size:12px;color:var(--tan);line-height:1.6;}
+
+/* ─── BOOKS ───────────────────────────────────────── */
+.books-wrap{max-width:860px;margin:0 auto;padding:28px 20px 50px;}
+.book-page{background:var(--parchment);border:1px solid rgba(196,149,42,.4);border-radius:2px;margin-bottom:30px;overflow:hidden;position:relative;box-shadow:0 8px 32px rgba(0,0,0,.45);}
+.pb{position:absolute;top:11px;left:11px;right:11px;bottom:11px;border:1px solid rgba(44,26,14,.11);pointer-events:none;z-index:1;}
+.pb::before{content:'';position:absolute;top:5px;left:5px;right:5px;bottom:5px;border:1px solid rgba(44,26,14,.05);}
+.cn{position:absolute;font-size:12px;z-index:2;color:rgba(44,26,14,.28);}
+.cn.tl{top:16px;left:17px;}.cn.tr{top:16px;right:17px;}.cn.bl{bottom:16px;left:17px;}.cn.br{bottom:16px;right:17px;}
+.ps{position:absolute;left:0;top:0;bottom:0;width:15px;display:flex;align-items:center;justify-content:center;}
+.pst{font-family:'Cinzel',serif;font-size:7px;letter-spacing:2.5px;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;}
+.pi{padding:44px 48px;position:relative;z-index:3;margin-left:15px;}
+.pill{text-align:center;margin-bottom:22px;padding-bottom:22px;border-bottom:1px solid rgba(44,26,14,.1);}
+.pico{font-size:50px;display:block;margin-bottom:8px;line-height:1;}
+.ptitle{font-family:'Cinzel',serif;font-size:clamp(20px,3.5vw,30px);font-weight:700;letter-spacing:5px;line-height:1.15;color:var(--brown);}
+.psub{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px;}
+.psub span{font-family:'Cinzel',serif;font-size:10px;letter-spacing:4px;color:var(--brown-mid);opacity:.65;}
+.psub::before,.psub::after{content:'';flex:1;height:1px;background:rgba(44,26,14,.18);max-width:55px;}
+.pwelc{font-family:'Cinzel',serif;font-size:9px;letter-spacing:4px;text-align:center;margin-bottom:16px;color:var(--brown-mid);opacity:.55;}
+.pintro{font-family:'Cormorant Garamond',serif;font-size:14.5px;line-height:1.9;text-align:center;font-style:italic;margin-bottom:20px;max-width:520px;margin-left:auto;margin-right:auto;color:#3a2210;}
+.pcols{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:20px;}
+.pcol{font-family:'Cormorant Garamond',serif;font-size:13px;line-height:1.88;color:#3a2210;}
+.ct{font-family:'Cinzel',serif;font-size:8px;letter-spacing:3px;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid rgba(139,74,43,.2);}
+.pings{display:flex;justify-content:center;gap:28px;flex-wrap:wrap;background:rgba(44,26,14,.04);border:1px solid rgba(44,26,14,.1);padding:14px 20px;margin-bottom:20px;}
+.ping{text-align:center;}
+.pii{font-size:20px;display:block;margin-bottom:3px;}
+.pin{font-family:'Cinzel',serif;font-size:8px;letter-spacing:2px;color:#3a2010;}
+.pir{font-family:'IM Fell English',serif;font-style:italic;font-size:10px;color:var(--terracotta);margin-top:1px;}
+.pq{border-top:1px solid rgba(44,26,14,.1);padding-top:14px;text-align:center;}
+.pq p{font-family:'Cormorant Garamond',serif;font-size:11px;letter-spacing:1.5px;color:var(--brown-mid);opacity:.5;text-transform:uppercase;}
+.pvol{text-align:center;margin-top:16px;}
+.varch{width:55px;height:28px;border:1px solid rgba(44,26,14,.22);border-bottom:none;border-radius:28px 28px 0 0;display:inline-flex;align-items:flex-end;justify-content:center;padding-bottom:2px;}
+.varch span{font-family:'Cinzel',serif;font-size:7px;letter-spacing:1px;color:var(--brown-mid);opacity:.45;}
+.vnum{font-family:'Cinzel',serif;font-size:8px;letter-spacing:3px;color:var(--brown-mid);opacity:.38;margin-top:3px;border-top:1px solid rgba(44,26,14,.12);padding-top:3px;display:block;}
+
+@media(max-width:960px){.map-layout{grid-template-columns:1fr;}.info-panel{position:static;}.pcols{grid-template-columns:1fr;}.pi{padding:28px 22px;}}
+@media(max-width:600px){.tab-btn{padding:9px 12px;font-size:8px;}.pi{padding:22px 16px;}}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="eyebrow">COLLECTION · AMAREL · JALISCO, MEXICO</div>
+  <div class="htitle">AMAREL</div>
+  <div class="htagline">Harmony Between Horizons — The Origin of Every Liqueur</div>
+</div>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="showTab('map',this)">◈ ORIGINS MAP</button>
+  <button class="tab-btn" onclick="showTab('books',this)">◈ THE FOUR BOOKS</button>
+</div>
+
+<!-- MAP TAB -->
+<div id="tab-map" class="tab-content active">
+<div class="map-wrap">
+<div class="map-layout">
+
+  <div class="map-box">
+    <div class="map-lbl">UNITED MEXICAN STATES — THE ORIGIN OF EACH INGREDIENT — TAP A POINT</div>
+    <div id="mapContainer">
+      <div id="mapLoader">
+        <div class="loader-ring"></div>
+        <p>LOADING GEOGRAPHIC DATA…</p>
+      </div>
+      <div id="mapError">
+        <p>Geographic data could not be loaded. Please check your internet connection.</p>
+      </div>
+    </div>
+    <div class="map-legend" id="mapLegend"></div>
+  </div>
+
+  <!-- INFO PANEL -->
+  <div class="info-panel">
+    <div class="id" id="infoDef">
+      <span class="id-ico">🌵</span>
+      <p>Each point marks the exact Mexican region where each AMAREL flavor is born. Tap any ingredient to read its story.</p>
+      <span class="id-sub">12 INGREDIENTS · 12 REGIONS · ONE SOUL</span>
+    </div>
+    <div class="ir" id="infoReal">
+      <div class="it" id="infoTop">
+        <div class="ib-tag" id="infoBadge"></div>
+        <div class="in" id="infoName"></div>
+        <div class="irg" id="infoRegion"></div>
+        <div class="ist" id="infoState"></div>
+      </div>
+      <div class="ib">
+        <p class="is" id="infoStory"></p>
+        <div class="if">
+          <div class="if-lbl">ORIGIN NOTE</div>
+          <p id="infoFact"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /map-layout -->
+</div><!-- /map-wrap -->
+</div><!-- /tab-map -->
+
+<!-- BOOKS TAB -->
+<div id="tab-books" class="tab-content">
+<div class="books-wrap">
+
+  <!-- BOOK I: TIERRA -->
+  <div class="book-page">
+    <div class="pb"></div>
+    <div class="ps" style="background:#5a2e10"><span class="pst" style="color:rgba(196,149,42,.8)">AMAREL · BOOK I · TIERRA</span></div>
+    <span class="cn tl">✦</span><span class="cn tr">✦</span><span class="cn bl">✦</span><span class="cn br">✦</span>
+    <div class="pi">
+      <div class="pill">
+        <span class="pico">🌿</span>
+        <div class="ptitle">THE HEART<br>OF THE AGAVE</div>
+        <div class="psub"><span>BOOK I · TIERRA</span></div>
+      </div>
+      <div class="pwelc">WELCOME TO THE ORIGIN OF EVERYTHING</div>
+      <p class="pintro">It all begins in the earth. Before the fruit, before the flower, before the aroma itself — there is the root.</p>
+      <div class="pcols">
+        <div class="pcol">
+          <div class="ct" style="color:#8B4A2B">THE HIGHLANDS OF JALISCO</div>
+          Blue Weber agave grows slowly and patiently in the red soils of Los Altos de Jalisco, more than 2,000 meters above sea level. Over seven to ten years it absorbs rain, sun, and minerals, storing everything in its heart — the piña. When the moment arrives, the piña can weigh eighty kilograms. It is a single harvest. A single life. And it is the soul of AMAREL.<br><br>
+          Beside the agave stands vanilla from Papantla, Veracruz. The Totonac people cultivated it for millennia before the world ever knew it existed. It is an orchid that blooms for only a few hours each year — if it goes unpollinated that day, there will be no fruit. Every vanilla bean is a promise of patience fulfilled.
+        </div>
+        <div class="pcol">
+          <div class="ct" style="color:#8B4A2B">SONORA AND THE NORTH</div>
+          Completing this first book is the almond from the Valle del Yaqui in Sonora. More than 300 days of sun per year and nights that plunge into cold produce an almond of thin skin, buttery flavor, and deep sweetness. An ingredient that speaks of northern Mexico's character: arid, direct, without adornment.<br><br>
+          Three ingredients. Three distinct regions. Yet united by one philosophy: the finest things are born slowly, in soils that know how to wait. This is the purest book in the collection. The starting point. The root of all that follows.
+        </div>
+      </div>
+      <div class="pings">
+        <div class="ping"><span class="pii">🌿</span><div class="pin">AGAVE</div><div class="pir">Los Altos, Jalisco</div></div>
+        <div class="ping"><span class="pii">🌸</span><div class="pin">VANILLA</div><div class="pir">Papantla, Veracruz</div></div>
+        <div class="ping"><span class="pii">🌰</span><div class="pin">ALMOND</div><div class="pir">Valle del Yaqui, Sonora</div></div>
+      </div>
+      <div class="pq"><p>Before it was a liqueur, it was earth. Before it was earth, it was time.</p></div>
+      <div class="pvol">
+        <div class="varch"><span>TIERRA</span></div>
+        <span class="vnum">VOLUME I · 3 × 100ML</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOOK II: FRUTO -->
+  <div class="book-page">
+    <div class="pb"></div>
+    <div class="ps" style="background:#1e4010"><span class="pst" style="color:rgba(140,200,80,.8)">AMAREL · BOOK II · FRUTO</span></div>
+    <span class="cn tl" style="color:rgba(58,90,22,.38)">✦</span><span class="cn tr" style="color:rgba(58,90,22,.38)">✦</span>
+    <span class="cn bl" style="color:rgba(58,90,22,.38)">✦</span><span class="cn br" style="color:rgba(58,90,22,.38)">✦</span>
+    <div class="pi">
+      <div class="pill">
+        <span class="pico">🍈</span>
+        <div class="ptitle" style="color:#2a4a10">THE WILD<br>HARVEST</div>
+        <div class="psub"><span style="color:#3a6018;opacity:.7">BOOK II · FRUTO</span></div>
+      </div>
+      <div class="pwelc" style="color:#3a5515">WHERE THE TROPICS AND THE SIERRA MEET</div>
+      <p class="pintro" style="color:#2e4a15">There are flavors that cannot be cultivated. They are born alone, in the corners the earth chose for them.</p>
+      <div class="pcols">
+        <div class="pcol" style="color:#243518">
+          <div class="ct" style="color:#5a8a25;border-bottom-color:rgba(90,138,37,.18)">JALISCO'S SIERRA</div>
+          The wild guayabilla does not grow on plantations. Nobody plants it. It emerges alone in the deep canyons of the Sierra de Jalisco, at 1,200 meters altitude — small and intense, with a tropical aroma that holds the moisture of the ravines. It is harvested by hand, in small batches, between August and September. There is no more. There will be no more until next year.<br><br>
+          From the Gulf comes the passion fruit of Veracruz. In the coastal strip where salty breeze mingles with volcanic soils, the plants produce fruits of brilliant acidity and a perfume that lingers for minutes after each sip.
+        </div>
+        <div class="pcol" style="color:#243518">
+          <div class="ct" style="color:#5a8a25;border-bottom-color:rgba(90,138,37,.18)">COLIMA AND THE PACIFIC</div>
+          The tamarind of Colima is Mexico's best-kept secret. This small state produces more tamarind per hectare than any other in the country, thanks to centuries-old trees growing facing the Pacific. The sea breeze gives the pod an extraordinary complexity: sweet, sour, with notes of date and an almost saline finish that recalls where it came from.<br><br>
+          Three fruits. Three flavors that bear no resemblance to one another. But they share something essential: the energy of growing where nobody expected them.
+        </div>
+      </div>
+      <div class="pings">
+        <div class="ping"><span class="pii">🍈</span><div class="pin" style="color:#2a4010">GUAYABILLA</div><div class="pir" style="color:#5a8a25">Sierra de Jalisco</div></div>
+        <div class="ping"><span class="pii">🟡</span><div class="pin" style="color:#2a4010">PASSION FRUIT</div><div class="pir" style="color:#5a8a25">Coast, Veracruz</div></div>
+        <div class="ping"><span class="pii">🫘</span><div class="pin" style="color:#2a4010">TAMARIND</div><div class="pir" style="color:#5a8a25">Coast, Colima</div></div>
+      </div>
+      <div class="pq" style="border-color:rgba(90,138,37,.15)"><p style="color:#3a5015">The sierra gave it aroma. The tropics gave it acidity. The sea gave it a soul.</p></div>
+      <div class="pvol">
+        <div class="varch" style="border-color:rgba(90,138,37,.2)"><span style="color:#3a5015">FRUTO</span></div>
+        <span class="vnum" style="color:#3a5015;border-color:rgba(90,138,37,.12)">VOLUME II · 3 × 100ML</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOOK III: COSECHA -->
+  <div class="book-page">
+    <div class="pb"></div>
+    <div class="ps" style="background:#5a1010"><span class="pst" style="color:rgba(220,80,80,.8)">AMAREL · BOOK III · COSECHA</span></div>
+    <span class="cn tl" style="color:rgba(160,30,30,.32)">✦</span><span class="cn tr" style="color:rgba(160,30,30,.32)">✦</span>
+    <span class="cn bl" style="color:rgba(160,30,30,.32)">✦</span><span class="cn br" style="color:rgba(160,30,30,.32)">✦</span>
+    <div class="pi">
+      <div class="pill">
+        <span class="pico">🌺</span>
+        <div class="ptitle" style="color:#5a1515">THE COLORS<br>OF MEXICO</div>
+        <div class="psub"><span style="color:#8a1a1a;opacity:.7">BOOK III · COSECHA</span></div>
+      </div>
+      <div class="pwelc" style="color:#6a1818">RED IS THE COLOR OF THE MEXICAN SOUL</div>
+      <p class="pintro" style="color:#4a1e1e">If Mexico had a single color, it would be this: the red that runs from ruby to violet, from sweet to sour, from flower to fruit.</p>
+      <div class="pcols">
+        <div class="pcol" style="color:#381515">
+          <div class="ct" style="color:#9a2020;border-bottom-color:rgba(154,32,32,.18)">GUERRERO AND THE SOUTH</div>
+          The hibiscus flower is dried in the sun on Guerrero's Costa Chica, where more than 40% of national production has its origin, between June and November. Its ruby petals hold a floral acidity so vibrant and clean that it became synonymous with refreshment throughout Mexico. Jamaica is the quintessential national beverage — present in every market, every kitchen, every childhood memory.<br><br>
+          The blackberry comes from Zamora, Michoacán — and the entire world buys it there. Mexico is the world's largest exporter of this fruit. The temperate ravines and summer rains produce fruits of deep black with a sweet-sour balance that lingers on the tongue.
+        </div>
+        <div class="pcol" style="color:#381515">
+          <div class="ct" style="color:#9a2020;border-bottom-color:rgba(154,32,32,.18)">HIDALGO AND THE HIGHLANDS</div>
+          The pomegranate arrived from Spain in the 16th century. But in the Valle del Mezquital in Hidalgo, it found something unexpected: a semi-arid terroir of calcareous soils and cold nights almost identical to its Mediterranean origins. As if this corner of the Mexican highlands had always been waiting for it to arrive.<br><br>
+          Three reds. Three stories. One single sip that tells all of them at once.
+        </div>
+      </div>
+      <div class="pings">
+        <div class="ping"><span class="pii">🌺</span><div class="pin" style="color:#5a1a1a">HIBISCUS</div><div class="pir" style="color:#9a2020">Costa Chica, Guerrero</div></div>
+        <div class="ping"><span class="pii">🫐</span><div class="pin" style="color:#5a1a1a">BLACKBERRY</div><div class="pir" style="color:#9a2020">Zamora, Michoacán</div></div>
+        <div class="ping"><span class="pii">🍎</span><div class="pin" style="color:#5a1a1a">POMEGRANATE</div><div class="pir" style="color:#9a2020">Valle del Mezquital, Hgo.</div></div>
+      </div>
+      <div class="pq" style="border-color:rgba(154,32,32,.15)"><p style="color:#6a2020">Red is the color of what endures. Of what is remembered without effort.</p></div>
+      <div class="pvol">
+        <div class="varch" style="border-color:rgba(154,32,32,.2)"><span style="color:#6a2020">COSECHA</span></div>
+        <span class="vnum" style="color:#6a2020;border-color:rgba(154,32,32,.12)">VOLUME III · 3 × 100ML</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOOK IV: ORIGEN -->
+  <div class="book-page">
+    <div class="pb"></div>
+    <div class="ps" style="background:#1a1008"><span class="pst" style="color:rgba(196,149,42,.65)">AMAREL · BOOK IV · ORIGEN</span></div>
+    <span class="cn tl" style="color:rgba(90,60,35,.38)">✦</span><span class="cn tr" style="color:rgba(90,60,35,.38)">✦</span>
+    <span class="cn bl" style="color:rgba(90,60,35,.38)">✦</span><span class="cn br" style="color:rgba(90,60,35,.38)">✦</span>
+    <div class="pi">
+      <div class="pill">
+        <span class="pico">☕</span>
+        <div class="ptitle" style="color:#3a2010">THE JOURNEY<br>OF FLAVORS</div>
+        <div class="psub"><span style="color:#5a3a22;opacity:.7">BOOK IV · ORIGEN</span></div>
+      </div>
+      <div class="pwelc" style="color:#4a2e1a">WHERE MEXICO CONNECTS WITH THE WORLD</div>
+      <p class="pintro" style="color:#3e2818">Some flavors came from far away to stay forever. Mexico adopted them — and made them its own.</p>
+      <div class="pcols">
+        <div class="pcol" style="color:#2a1a10">
+          <div class="ct" style="color:#6a3a20;border-bottom-color:rgba(106,58,32,.18)">TABASCO AND CHIAPAS</div>
+          Cacao was born here. Before the world knew it existed, the Maya of Comalcalco, Tabasco, were already cultivating it as currency, as ritual, as sacred nourishment. A single bean could pay for a day's labor. Today, the ancient plantations still produce fine-aroma cacao with notes of red fruit, spice, and damp earth — the tropical rainforest condensed into a single sip.<br><br>
+          Coffee arrived in Chiapas in 1847 brought by European settlers who recognized in the slopes of Volcán Tacaná a terroir rivaling the world's finest. Chiapas coffee appears regularly in international specialty rankings.
+        </div>
+        <div class="pcol" style="color:#2a1a10">
+          <div class="ct" style="color:#6a3a20;border-bottom-color:rgba(106,58,32,.18)">GUERRERO'S MOUNTAINS</div>
+          Macadamia arrived from Hawaii in the 1970s and discovered in Guerrero's northern mountains — between 900 and 1,400 meters — a subtropical climate nobody expected. In just fifty years, Mexico went from producing nothing to competing with Australia and Hawaii as a premium global supplier. Guerrero's nuts are exceptionally creamy, with that unmistakable buttery profile that needs no explanation. Only tasting.<br><br>
+          Three ingredients that crossed oceans to land in Mexico. This is the book of encounters. Of the horizon that becomes home.
+        </div>
+      </div>
+      <div class="pings">
+        <div class="ping"><span class="pii">🍫</span><div class="pin" style="color:#3a2010">CHOCOLATE</div><div class="pir" style="color:#6a3a20">Comalcalco, Tabasco</div></div>
+        <div class="ping"><span class="pii">☕</span><div class="pin" style="color:#3a2010">COFFEE</div><div class="pir" style="color:#6a3a20">Soconusco, Chiapas</div></div>
+        <div class="ping"><span class="pii">🌰</span><div class="pin" style="color:#3a2010">MACADAMIA</div><div class="pir" style="color:#6a3a20">Álvarez, Guerrero</div></div>
+      </div>
+      <div class="pq" style="border-color:rgba(106,58,32,.15)"><p style="color:#4a2e18">They came from afar. Here they found their finest form. Like AMAREL.</p></div>
+      <div class="pvol">
+        <div class="varch" style="border-color:rgba(106,58,32,.2)"><span style="color:#4a2e18">ORIGEN</span></div>
+        <span class="vnum" style="color:#4a2e18;border-color:rgba(106,58,32,.12)">VOLUME IV · 3 × 100ML</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div><!-- /tab-books -->
+
+<script>
+// ─────────────────────────────────────────────────
+// INGREDIENT DATA  (real lat/lng coordinates)
+// ─────────────────────────────────────────────────
+const BC = {I:'#C4952A', II:'#7CB342', III:'#E53935', IV:'#8D6E63'};
+
+const INGS = [
+  {id:1, name:'Agave', book:'I', bookName:'TIERRA', color:'#C4952A',
+   lng:-102.3, lat:20.8,
+   region:'Los Altos de Jalisco', state:'✦ JALISCO',
+   story:'It all begins here. In the red soils of Los Altos, Blue Weber agave grows for seven to ten years, quietly accumulating complex sugars more than 2,000 meters above sea level. Its piña can weigh eighty kilograms. It is harvested only once in its entire life. That singular sacrifice is why agave has a soul no other ingredient possesses.',
+   fact:'Agave takes longer to mature than virtually any other fruit plant. The jimador who plants it will likely never harvest it — that task falls to a son, or a grandson. It is the drink of generational patience.'},
+
+  {id:2, name:'Vanilla', book:'I', bookName:'TIERRA', color:'#E8D5B0',
+   lng:-97.32, lat:20.44,
+   region:'Papantla, Totonacapan', state:'✦ VERACRUZ',
+   story:'The Totonac people of Papantla were the first to domesticate vanilla, centuries before Europe ever tasted it. It is a climbing orchid that blooms for only a few hours each year. If pollination does not happen that day, there will be no fruit. Every vanilla bean from Papantla carries within it a story of precision and waiting that has no equal in the culinary world.',
+   fact:'Mexico was the sole producer of vanilla on earth for more than 300 years. Today, Papantla remains the benchmark for authentic Vanilla planifolia — the variety that master chocolatiers and pastry chefs worldwide prefer above all others.'},
+
+  {id:3, name:'Almond', book:'I', bookName:'TIERRA', color:'#D4B896',
+   lng:-109.9, lat:27.4,
+   region:'Valle del Yaqui', state:'✦ SONORA',
+   story:'The Valle del Yaqui in the arid north of Sonora receives more than 300 days of sunshine per year. Nights plunge into intense cold while days rise dry and luminous — precisely the rhythm an almond tree needs to concentrate its sugars. Sonoran almonds are thin-skinned, buttery in flavor, with a direct sweetness that speaks of northern Mexico\'s uncompromising character.',
+   fact:'Valle del Yaqui almonds are comparable in quality to those of California\'s San Joaquin Valley, long considered the world\'s finest. The secret is identical: extreme daytime heat, cold nights, well-drained soils, and no concessions to mediocrity.'},
+
+  {id:4, name:'Guayabilla', book:'II', bookName:'FRUTO', color:'#8BC34A',
+   lng:-104.0, lat:20.5,
+   region:'Sierra de Jalisco', state:'✦ JALISCO',
+   story:'Wild guayabilla grows alone in the deep canyons of the Sierra de Jalisco, unprompted and unplanted. It is smaller than the common guava and ten times more intense. Its yellow flesh carries a tropical aroma with herbal notes and a canyon dampness that no industrial cultivation could ever replicate. Hand-harvested in August and September, in strictly limited quantities.',
+   fact:'Guayabilla has no industrial production. It does not exist in supermarket chains. It lives only in the Sierra, in the hands of those who know it, and in the liqueurs of AMAREL. It is one of the few truly untransferable flavors of Mexico.'},
+
+  {id:5, name:'Passion Fruit', book:'II', bookName:'FRUTO', color:'#FFB300',
+   lng:-96.1, lat:19.2,
+   region:'Central Coast of Veracruz', state:'✦ VERACRUZ',
+   story:'Along the Gulf of Mexico\'s coastal strip, where sea breeze mingles with volcanic soils, passion fruit grows with an intensity that surprises even experienced farmers. The acidity of Veracruz passion fruit is brilliant and electric — the perfume it leaves in the nose after tasting can linger for several minutes. It is a fruit that announces it was there.',
+   fact:'Veracruz is Mexico\'s leading passion fruit producer. A single plant can yield up to 200 fruits per season in the heat and humidity of the Gulf coast — something impossible in more temperate climates.'},
+
+  {id:6, name:'Tamarind', book:'II', bookName:'FRUTO', color:'#A1887F',
+   lng:-103.7, lat:18.9,
+   region:'Coast of Colima', state:'✦ COLIMA',
+   story:'Colima is small but mighty. With less than a quarter of Mexico\'s tamarind-planted area, it produces nearly 40% of the national volume — the highest yield per hectare in the country. Its century-old trees facing the Pacific absorb sea breezes and produce pods of extraordinary complexity: sweet, sour, with notes of date and a saline finish that recalls the nearby ocean.',
+   fact:'Colima tamarind follows a natural alternating pattern — one year of abundant production, one year of rest. That involuntary pause is the source of its intensity: every fruit carries the concentrated energy of two full years of life.'},
+
+  {id:7, name:'Pomegranate', book:'III', bookName:'COSECHA', color:'#C62828',
+   lng:-99.1, lat:20.4,
+   region:'Valle del Mezquital', state:'✦ HIDALGO',
+   story:'The pomegranate arrived from Spain in the 16th century, but in the Valle del Mezquital it found something unforeseen: a semi-arid terroir of calcareous soils and cold nights almost identical to its Mediterranean origins. As if this corner of the Mexican altiplano had been waiting for centuries for the pomegranate to find it. The fruit is deep ruby, with juicy arils and tannins that caress rather than cut.',
+   fact:'The French word "grenade," from which the Spanish "granada" derives, simply means "full of seeds." A pomegranate can contain more than 600 individual seeds — each one a tiny concentrate of flavor and color.'},
+
+  {id:8, name:'Blackberry', book:'III', bookName:'COSECHA', color:'#7B1FA2',
+   lng:-102.3, lat:19.9,
+   region:'Valle de Zamora', state:'✦ MICHOACÁN',
+   story:'Mexico is the world\'s largest blackberry exporter — not in relative terms but in absolute volume, surpassing Poland, Serbia, and California combined. And Michoacán produces 95% of all that fruit. The ravines of the Valle de Zamora, with their temperate climate and summer rains, yield fruits of deep black with a sweet-sour balance that is genuinely difficult to surpass.',
+   fact:'The blackberry boom in Michoacán began in the 1990s. In less than thirty years the state went from near-zero production to leading world exports — an agricultural achievement without precedent in Mexico\'s modern history.'},
+
+  {id:9, name:'Hibiscus', book:'III', bookName:'COSECHA', color:'#E53935',
+   lng:-100.2, lat:16.8,
+   region:'Costa Chica, Guerrero', state:'✦ GUERRERO',
+   story:'The hibiscus flower is sun-dried on Guerrero\'s Costa Chica between June and November, where more than 40% of Mexico\'s national production originates. Its crimson petals hold a floral acidity so vibrant and clean it became synonymous with refreshment across the country. Jamaica is everywhere in Mexico: every market, every home, every memory of childhood.',
+   fact:'Agua de jamaica is one of the three traditional fresh waters of Mexican cuisine, alongside horchata and tamarind. Though not native to Mexico, here it found its most devoted audience and its deepest cultural meaning.'},
+
+  {id:10, name:'Cacao', book:'IV', bookName:'ORIGEN', color:'#6D4C41',
+   lng:-93.2, lat:18.3,
+   region:'Comalcalco', state:'✦ TABASCO',
+   story:'Cacao was born here. Before the world knew it existed, the Maya of Comalcalco were already cultivating it as currency, ritual, and sacred sustenance. A single bean could purchase a day\'s labor. Today, the millennia-old plantations of Tabasco still produce fine-aroma cacao with notes of red fruit, spice, and damp earth — the tropical rainforest condensed into one sip.',
+   fact:'Comalcalco is the only Maya archaeological site built in brick rather than stone, and it remains surrounded by centuries-old cacao groves. A cacao bean could literally buy a person in the Maya markets of Tlatelolco. It was, truly, the original currency of the Americas.'},
+
+  {id:11, name:'Coffee', book:'IV', bookName:'ORIGEN', color:'#4E342E',
+   lng:-92.6, lat:15.2,
+   region:'Soconusco', state:'✦ CHIAPAS',
+   story:'In 1847, European settlers recognized in the slopes of Volcán Tacaná — at 1,800 meters in Chiapas\'s Soconusco — a terroir rivaling the world\'s finest. The arabica grown there, clean and washed, carries notes of dark chocolate, hazelnut, and delicate citrus. It appears regularly in international specialty coffee rankings and competitions.',
+   fact:'Soconusco in Chiapas is one of the oldest coffee-growing regions in the Americas. Its beans are among the few in the world to consistently achieve "specialty grade" at international cupping competitions — a standard fewer than 3% of global coffees reach.'},
+
+  {id:12, name:'Macadamia', book:'IV', bookName:'ORIGEN', color:'#FDD835',
+   lng:-101.0, lat:17.8,
+   region:'Álvarez, Guerrero', state:'✦ GUERRERO',
+   story:'Macadamia arrived from Hawaii in the 1970s and found in the mountains of northern Guerrero — between 900 and 1,400 meters — a subtropical climate nobody anticipated. In just fifty years, Mexico went from producing nothing to competing with Australia and Hawaii as a premium global supplier. Guerrero\'s nuts are exceptionally creamy, rich in natural oil, with that unmistakable buttery profile that needs no explanation. Only tasting.',
+   fact:'Guerrero exports macadamia to Europe, Asia, and North America with double-digit annual growth. Mexican macadamia is now sold in gourmet shops in Tokyo, Berlin, and New York — a long journey for a nut that found such an unexpected home.'}
+];
+
+// Key states to highlight (by their name in the GeoJSON)
+const KEY_STATES = new Set([
+  'Jalisco','Colima','Michoacán de Ocampo','Michoacan de Ocampo','Michoacán',
+  'Veracruz de Ignacio de la Llave','Veracruz','Guerrero','Hidalgo',
+  'Tabasco','Chiapas','Sonora'
+]);
+
+// ─────────────────────────────────────────────────
+// LEGEND ITEMS
+// ─────────────────────────────────────────────────
+const legEl = document.getElementById('mapLegend');
+INGS.forEach(ing => {
+  const li = document.createElement('div');
+  li.className = 'leg'; li.id = `lg-${ing.id}`;
+  li.innerHTML = `<div class="lgd" style="background:${ing.color}"></div><span class="lgt">${ing.name}</span>`;
+  li.addEventListener('click', () => selectIng(ing));
+  legEl.appendChild(li);
+});
+
+// ─────────────────────────────────────────────────
+// D3 MAP — real GeoJSON/TopoJSON data
+// ─────────────────────────────────────────────────
+let activeId = null;
+let svgEl = null;
+let projFn = null;
+
+async function initMap() {
+  const container = document.getElementById('mapContainer');
+  const loader = document.getElementById('mapLoader');
+  const errEl = document.getElementById('mapError');
+
+  const W = 860, H = 500;
+
+  // Mexico bounding box for projection centering:
+  // lon: -118.4 to -86.7   lat: 14.5 to 32.7
+  const projection = d3.geoMercator()
+    .center([-102.0, 23.8])
+    .scale(1050)
+    .translate([W / 2, H / 2]);
+
+  projFn = projection;
+  const path = d3.geoPath().projection(projection);
+
+  // Create SVG
+  const svg = d3.create('svg')
+    .attr('viewBox', `0 0 ${W} ${H}`)
+    .attr('preserveAspectRatio', 'xMidYMid meet')
+    .style('background', '#080604');
+
+  svgEl = svg;
+
+  // Background
+  svg.append('rect').attr('width', W).attr('height', H).attr('fill', '#080604');
+
+  // Dot pattern
+  const defs = svg.append('defs');
+  const pat = defs.append('pattern')
+    .attr('id','dotpat').attr('width',16).attr('height',16)
+    .attr('patternUnits','userSpaceOnUse');
+  pat.append('circle').attr('cx',1).attr('cy',1).attr('r',.9)
+    .attr('fill','rgba(196,149,42,0.04)');
+
+  // Glow filter
+  const filt = defs.append('filter').attr('id','glow');
+  filt.append('feGaussianBlur').attr('stdDeviation','3').attr('result','blur');
+  const merge = filt.append('feMerge');
+  merge.append('feMergeNode').attr('in','blur');
+  merge.append('feMergeNode').attr('in','SourceGraphic');
+
+  svg.append('rect').attr('width', W).attr('height', H).attr('fill','url(#dotpat)');
+
+  // Map group
+  const mapG = svg.append('g').attr('id','mapG');
+  // Markers group (above map)
+  const markerG = svg.append('g').attr('id','markerG');
+
+  // Ocean text labels
+  svg.append('text').attr('x',700).attr('y',200).attr('font-family','Cinzel,serif')
+    .attr('font-size',9).attr('fill','rgba(196,149,42,0.12)').attr('letter-spacing',1)
+    .text('GULF OF MEXICO');
+  svg.append('text').attr('x',38).attr('y',380).attr('font-family','Cinzel,serif')
+    .attr('font-size',8).attr('fill','rgba(196,149,42,0.09)').attr('letter-spacing',1)
+    .attr('transform','rotate(-28,38,380)').text('PACIFIC OCEAN');
+  svg.append('text').attr('x',820).attr('y',385).attr('font-family','Cinzel,serif')
+    .attr('font-size',7).attr('fill','rgba(196,149,42,0.09)').text('CARIBBEAN');
+
+  // Compass rose
+  const comp = svg.append('g').attr('transform',`translate(${W-46},${H-46})`).attr('opacity',.32);
+  comp.append('circle').attr('r',18).attr('fill','none').attr('stroke','rgba(196,149,42,.5)').attr('stroke-width',.8);
+  comp.append('circle').attr('r',2.5).attr('fill','rgba(196,149,42,.5)');
+  [['N',0,-21,8,'#C4952A'],['S',0,27,7,'#D4B896'],['E',24,3.5,7,'#D4B896'],['W',-24,3.5,7,'#D4B896']].forEach(([t,x,y,fs,c])=>{
+    comp.append('text').attr('x',x).attr('y',y).attr('text-anchor','middle')
+      .attr('font-family','Cinzel,serif').attr('font-size',fs).attr('fill',c).text(t);
+  });
+  comp.append('line').attr('x1',0).attr('y1',-15).attr('x2',0).attr('y2',15).attr('stroke','rgba(196,149,42,.55)').attr('stroke-width',.8);
+  comp.append('line').attr('x1',-15).attr('y1',0).attr('x2',15).attr('y2',0).attr('stroke','rgba(196,149,42,.4)').attr('stroke-width',.8);
+  comp.append('polygon').attr('points','0,-13 -3,-4 3,-4').attr('fill','rgba(196,149,42,.75)');
+
+  // Corner decorations
+  [[14,18],[W-28,18],[14,H-12],[W-28,H-12]].forEach(([x,y])=>{
+    svg.append('text').attr('x',x).attr('y',y).attr('font-size',13)
+      .attr('fill','rgba(196,149,42,0.28)').text('✦');
+  });
+
+  // ── Fetch real geographic data ──────────────────
+  // Strategy: try Mexico states TopoJSON first, fallback to world atlas
+  let geoLoaded = false;
+
+  try {
+    // Mexico states from Natural Earth / deldersveld
+    const topoData = await d3.json(
+      'https://raw.githubusercontent.com/deldersveld/topojson/master/countries/mexico/mexico-states.json'
+    );
+
+    const states = topojson.feature(topoData, topoData.objects.MEX_adm1);
+    const outline = topojson.mesh(topoData, topoData.objects.MEX_adm1, (a,b) => a === b);
+
+    // Draw state fills
+    mapG.selectAll('.state-path')
+      .data(states.features)
+      .join('path')
+      .attr('class', d => {
+        const name = d.properties.NAME_1 || d.properties.name || '';
+        return KEY_STATES.has(name) ? 'state-path key-state' : 'state-path';
+      })
+      .attr('d', path)
+      .append('title').text(d => d.properties.NAME_1 || '');
+
+    // Draw outer country outline on top
+    mapG.append('path')
+      .datum(outline)
+      .attr('class','country-outline')
+      .attr('d', path);
+
+    geoLoaded = true;
+  } catch(e1) {
+    // Fallback: world atlas (country 484 = Mexico)
+    try {
+      const world = await d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json');
+      const mexico = topojson.feature(world, world.objects.countries).features.find(f => f.id === '484');
+
+      if (mexico) {
+        mapG.append('path')
+          .datum(mexico)
+          .attr('class','state-path')
+          .attr('d', path);
+
+        mapG.append('path')
+          .datum(mexico)
+          .attr('class','country-outline')
+          .attr('d', path);
+
+        geoLoaded = true;
+      }
+    } catch(e2) {
+      console.error('Both GeoJSON sources failed:', e1, e2);
+    }
+  }
+
+  if (!geoLoaded) {
+    loader.style.display = 'none';
+    errEl.style.display = 'block';
+    errEl.innerHTML = '<p>Geographic data could not be loaded. Please check your internet connection and reload.</p>';
+    return;
+  }
+
+  // ── Ingredient markers ──────────────────────────
+  INGS.forEach(ing => {
+    const [px, py] = projection([ing.lng, ing.lat]);
+    const bc = ing.color;
+
+    const g = markerG.append('g')
+      .attr('class','ing-marker')
+      .attr('id',`m-${ing.id}`)
+      .style('cursor','pointer')
+      .on('click', () => selectIng(ing));
+
+    // Animated pulse ring (hidden until active)
+    g.append('circle')
+      .attr('class','m-pulse')
+      .attr('cx',px).attr('cy',py)
+      .attr('r',6)
+      .attr('stroke',bc)
+      .style('display','none');
+
+    // Outer ring
+    g.append('circle')
+      .attr('class','m-ring')
+      .attr('cx',px).attr('cy',py)
+      .attr('r',7)
+      .attr('stroke',bc);
+
+    // Inner glow dot
+    g.append('circle')
+      .attr('class','m-dot')
+      .attr('cx',px).attr('cy',py)
+      .attr('r',4.5)
+      .attr('fill',bc)
+      .attr('stroke','rgba(8,5,3,0.85)')
+      .attr('stroke-width',1)
+      .attr('filter','url(#glow)');
+
+    // Label (shows on hover/active)
+    const labelAbove = py > H - 50;
+    g.append('text')
+      .attr('class','m-label')
+      .attr('x',px).attr('y', labelAbove ? py - 11 : py + 17)
+      .attr('fill',bc)
+      .text(ing.name.toUpperCase());
+  });
+
+  // Replace loader with SVG
+  loader.style.display = 'none';
+  container.appendChild(svg.node());
+}
+
+// ─────────────────────────────────────────────────
+// SELECTION LOGIC
+// ─────────────────────────────────────────────────
+function selectIng(ing) {
+  if (activeId === ing.id) { clearSel(); return; }
+  clearSel(false);
+  activeId = ing.id;
+
+  const mel = document.getElementById(`m-${ing.id}`);
+  if (mel) {
+    mel.classList.add('active');
+    const pulse = mel.querySelector('.m-pulse');
+    if (pulse) pulse.style.display = 'block';
+  }
+  const lel = document.getElementById(`lg-${ing.id}`);
+  if (lel) lel.classList.add('active');
+
+  const bc = BC[ing.book];
+  document.getElementById('infoDef').classList.add('hide');
+  const ir = document.getElementById('infoReal'); ir.classList.add('show');
+
+  const badge = document.getElementById('infoBadge');
+  badge.textContent = `BOOK ${ing.book} — ${ing.bookName}`;
+  badge.style.cssText = `background:${bc}18;color:${bc};border:1px solid ${bc}44;`;
+
+  document.getElementById('infoName').textContent = ing.name.toUpperCase();
+  document.getElementById('infoRegion').textContent = ing.region;
+  document.getElementById('infoState').textContent = ing.state;
+  document.getElementById('infoStory').textContent = ing.story;
+  document.getElementById('infoFact').textContent = ing.fact;
+  document.getElementById('infoTop').style.borderBottomColor = `${bc}22`;
+}
+
+function clearSel(resetPanel = true) {
+  activeId = null;
+  document.querySelectorAll('.ing-marker').forEach(m => {
+    m.classList.remove('active');
+    const p = m.querySelector('.m-pulse');
+    if (p) p.style.display = 'none';
+  });
+  document.querySelectorAll('.leg').forEach(l => l.classList.remove('active'));
+  if (resetPanel) {
+    document.getElementById('infoDef').classList.remove('hide');
+    document.getElementById('infoReal').classList.remove('show');
+  }
+}
+
+function showTab(n, btn) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + n).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ─────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────
+initMap();
+</script>
+</body>
+</html>
